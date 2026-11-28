@@ -238,20 +238,42 @@ export const firebaseService = {
       }
     }
 
+    const p1NameTrim = player1Name.trim();
+    const p2NameTrim = player2Name.trim();
     const p1PhoneClean = player1Phone.replace(/[^0-9]/g, '');
     const p2PhoneClean = player2Phone.replace(/[^0-9]/g, '');
-    const isDuplicate = applications.some((a) => {
-      if (a.status === '취소됨') return false;
-      const existP1 = a.player1Phone.replace(/[^0-9]/g, '');
-      const existP2 = a.player2Phone.replace(/[^0-9]/g, '');
-      return (
-        (existP1 === p1PhoneClean && a.player1Name.trim() === player1Name.trim()) ||
-        (existP2 === p2PhoneClean && a.player2Name.trim() === player2Name.trim())
-      );
-    });
 
-    if (isDuplicate) {
-      throw new Error('이미 등록된 선수 정보(성함 및 연락처)로 접수된 내역이 있습니다.');
+    // 동일 선수가 기존 신청의 선수1/선수2 자리를 바꿔 입력하더라도 정확히 식별하기 위해 교차 비교 헬퍼 사용
+    const isSamePlayer = (nameA: string, phoneA: string, nameB: string, phoneB: string) =>
+      nameA.trim() === nameB && phoneA.replace(/[^0-9]/g, '') === phoneB;
+
+    // 대회 요강(복수 종목 출전 시 동일 레벨만 허용)에 따라 종목·부수별 중복 검증 수행
+    for (const app of applications) {
+      if (app.status === '취소됨') continue;
+
+      const hasMatchedPlayer =
+        isSamePlayer(app.player1Name, app.player1Phone, p1NameTrim, p1PhoneClean) ||
+        isSamePlayer(app.player2Name, app.player2Phone, p1NameTrim, p1PhoneClean) ||
+        isSamePlayer(app.player1Name, app.player1Phone, p2NameTrim, p2PhoneClean) ||
+        isSamePlayer(app.player2Name, app.player2Phone, p2NameTrim, p2PhoneClean);
+
+      if (!hasMatchedPlayer) continue;
+
+      const existingEventType = app.eventType || '혼합복식';
+
+      // 1) 같은 종목 중복 신청 차단 (예: 혼복 신청 후 혼복 재신청 불가)
+      if (existingEventType === eventType) {
+        throw new Error(
+          `이미 [${eventType}] 종목에 등록된 선수 정보(성함 및 연락처)가 있습니다. (기존 신청: ${app.division} ${existingEventType})`
+        );
+      }
+
+      // 2) 다른 종목 추가 신청 시 기존 신청 부수와 다르면 차단 (예: 4부 혼복 후 3부 여복 불가)
+      if (app.division !== division) {
+        throw new Error(
+          `두 종목 이상 출전 시 동일한 부수(${app.division})로만 신청 가능합니다. (기존 신청: ${app.division} ${existingEventType})`
+        );
+      }
     }
 
     const capacity = capacities[division] || 16;
