@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { TournamentApplication } from '../../types/tournament';
 import { StatusBadge } from '../common/StatusBadge';
-import { maskName } from '../../utils/formatters';
+import { maskName, maskPhone } from '../../utils/formatters';
 import { KeyRound, User, Phone, Calendar, Trash2, CheckCircle2, Building2, Tag } from 'lucide-react';
 
 interface ApplicationCardProps {
@@ -34,6 +34,8 @@ export const ApplicationCard: React.FC<ApplicationCardProps> = ({
 
   const displayName1 = isVerified ? application.player1Name : maskName(application.player1Name);
   const displayName2 = isVerified ? application.player2Name : maskName(application.player2Name);
+  const displayPhone1 = isVerified ? application.player1Phone : maskPhone(application.player1Phone);
+  const displayPhone2 = isVerified ? application.player2Phone : maskPhone(application.player2Phone);
 
   return (
     <div className="card-clean p-4 sm:p-6 bg-white border border-slate-200 hover:border-pink-200 transition-colors space-y-4 break-keep">
@@ -75,7 +77,7 @@ export const ApplicationCard: React.FC<ApplicationCardProps> = ({
           <span className="font-bold text-sm text-slate-900 block truncate">{displayName1}</span>
           <span className="mono text-slate-500 mt-0.5 flex items-center gap-1 text-[11px] sm:text-xs whitespace-nowrap">
             <Phone className="w-3 h-3 text-slate-400 shrink-0" />
-            {application.player1Phone}
+            {displayPhone1}
           </span>
         </div>
 
@@ -86,7 +88,7 @@ export const ApplicationCard: React.FC<ApplicationCardProps> = ({
           <span className="font-bold text-sm text-slate-900 block truncate">{displayName2}</span>
           <span className="mono text-slate-500 mt-0.5 flex items-center gap-1 text-[11px] sm:text-xs whitespace-nowrap">
             <Phone className="w-3 h-3 text-slate-400 shrink-0" />
-            {application.player2Phone}
+            {displayPhone2}
           </span>
         </div>
 

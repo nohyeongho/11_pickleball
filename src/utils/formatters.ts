@@ -6,6 +6,22 @@ export function maskName(name: string): string {
   return trimmed[0] + '*'.repeat(trimmed.length - 2) + trimmed[trimmed.length - 1];
 }
 
+/** 마스킹 해제 전 전화번호 가운데 자리를 가려 개인정보 노출을 방지함 */
+export function maskPhone(phone: string): string {
+  if (!phone) return '';
+  const cleaned = phone.replace(/[^0-9]/g, '');
+  if (cleaned.length === 11) {
+    return `${cleaned.slice(0, 3)}-****-${cleaned.slice(7)}`;
+  }
+  if (cleaned.length === 10) {
+    return `${cleaned.slice(0, 3)}-***-${cleaned.slice(6)}`;
+  }
+  if (cleaned.length > 4) {
+    return '*'.repeat(cleaned.length - 4) + cleaned.slice(-4);
+  }
+  return '****';
+}
+
 export function formatPhoneNumber(phone: string): string {
   if (!phone) return '';
   const cleaned = phone.replace(/[^0-9]/g, '');
