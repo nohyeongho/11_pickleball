@@ -2,13 +2,38 @@ import React, { useState, useMemo } from 'react';
 import { TournamentApplication } from '../../types/tournament';
 import { StatusBadge } from '../common/StatusBadge';
 import { sortDivisions } from '../../utils/formatters';
-import { Search, Filter, CheckCircle2, RotateCcw, Trash2, Phone, Tag } from 'lucide-react';
+import { Search, Filter, CheckCircle2, RotateCcw, Trash2, Phone, Tag, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 
 interface AdminTableProps {
   applications: TournamentApplication[];
   divisions: string[];
   onToggleDepositStatus: (id: string) => void;
   onCancelApplication: (id: string) => void;
+}
+
+/**
+ * '2026. 11. 28. 오전 9:00:08' 형태의 한국어 날짜 문자열을 비교 가능한 타임스탬프(ms)로 변환함
+ * - 브라우저별 Date.parse 호환성 문제를 피하기 위해 정규식으로 직접 파싱하고, 실패 시 id 타임스탬프로 대체함
+ */
+function parseCreatedAtMs(app: TournamentApplication): number {
+  const raw = app.createdAt || '';
+  const m = raw.match(
+    /(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(오전|오후)?\s*(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/
+  );
+  if (m) {
+    const year = parseInt(m[1], 10);
+    const month = parseInt(m[2], 10) - 1;
+    const day = parseInt(m[3], 10);
+    const ampm = m[4];
+    let hour = parseInt(m[5], 10);
+    const min = parseInt(m[6], 10);
+    const sec = m[7] ? parseInt(m[7], 10) : 0;
+    if (ampm === '오후' && hour < 12) hour += 12;
+    if (ampm === '오전' && hour === 12) hour = 0;
+    return new Date(year, month, day, hour, min, sec).getTime();
+  }
+  const idTs = parseInt(String(app.id).split('_')[0], 10);
+  return isNaN(idTs) ? 0 : idTs;
 }
 
 export const AdminTable: React.FC<AdminTableProps> = ({
@@ -21,6 +46,11 @@ export const AdminTable: React.FC<AdminTableProps> = ({
   const [filterDivision, setFilterDivision] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [timeSortOrder, setTimeSortOrder] = useState<'default' | 'asc' | 'desc'>('default');
+
+  const handleToggleTimeSort = () => {
+    setTimeSortOrder((prev) => (prev === 'default' ? 'asc' : prev === 'asc' ? 'desc' : 'default'));
+  };
 
   const filtered = applications.filter((a) => {
     const matchDiv = !filterDivision || a.division === filterDivision;
@@ -46,6 +76,15 @@ export const AdminTable: React.FC<AdminTableProps> = ({
 
     return matchDiv && matchStatus && matchSearch;
   });
+
+  const displayedList = useMemo(() => {
+    if (timeSortOrder === 'default') return filtered;
+    return [...filtered].sort((a, b) => {
+      const diff = parseCreatedAtMs(a) - parseCreatedAtMs(b);
+      if (diff !== 0) return timeSortOrder === 'asc' ? diff : -diff;
+      return a.regNumber.localeCompare(b.regNumber);
+    });
+  }, [filtered, timeSortOrder]);
 
   return (
     <div className="space-y-4">
@@ -91,13 +130,41 @@ export const AdminTable: React.FC<AdminTableProps> = ({
           />
           <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
         </div>
+
+        <button
+          type="button"
+          onClick={handleToggleTimeSort}
+          className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 border transition-colors shrink-0 whitespace-nowrap ${
+            timeSortOrder !== 'default'
+              ? 'bg-pink-50 text-rose-700 border-pink-200'
+              : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50'
+          }`}
+          title="접수시간 기준 정렬 전환"
+        >
+          {timeSortOrder === 'asc' ? (
+            <>
+              <ArrowUp className="w-4 h-4 text-rose-600" />
+              <span>접수시간 빠른순</span>
+            </>
+          ) : timeSortOrder === 'desc' ? (
+            <>
+              <ArrowDown className="w-4 h-4 text-rose-600" />
+              <span>접수시간 최신순</span>
+            </>
+          ) : (
+            <>
+              <ArrowUpDown className="w-4 h-4 text-zinc-400" />
+              <span>접수시간 정렬</span>
+            </>
+          )}
+        </button>
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white shadow-2xs">
         <table className="admin-table">
           <thead>
             <tr>
-              <th>접수번호</th>
+              <th>접수번호 · 시간</th>
               <th>부수 · 종목</th>
               <th>선수1 (주장) / 선수2 (파트너)</th>
               <th>소속</th>
@@ -107,7 +174,7 @@ export const AdminTable: React.FC<AdminTableProps> = ({
             </tr>
           </thead>
           <tbody id="adminTableBody">
-            {filtered.length === 0 ? (
+            {displayedList.length === 0 ? (
               <tr>
                 <td colSpan={7} className="p-14 text-center text-zinc-400">
                   <div className="flex flex-col items-center justify-center gap-2">
@@ -119,14 +186,17 @@ export const AdminTable: React.FC<AdminTableProps> = ({
                 </td>
               </tr>
             ) : (
-              filtered.map((app) => {
+              displayedList.map((app) => {
                 const isPaid = app.status.includes('입금확인완료');
                 const isCancelled = app.status === '취소됨';
 
                 return (
                   <tr key={app.id}>
-                    <td data-label="접수번호" className="mono font-black text-rose-600">
-                      {app.regNumber}
+                    <td data-label="접수번호 · 시간">
+                      <div className="mono font-black text-rose-600">{app.regNumber}</div>
+                      <div className="text-[11px] text-zinc-500 font-medium mt-0.5 whitespace-nowrap">
+                        {app.createdAt || '-'}
+                      </div>
                     </td>
 
                     <td data-label="부수 · 종목">

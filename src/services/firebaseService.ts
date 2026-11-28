@@ -35,6 +35,8 @@ export interface TournamentSettingsDoc {
   capacities: DivisionCapacities;
   divisionCodes: DivisionCodes;
   openAt?: string;
+  guideTitle?: string;
+  guideContent?: string;
   updatedAt: string;
 }
 
@@ -89,6 +91,8 @@ export const firebaseService = {
           capacities: data.capacities || DEFAULT_CAPACITIES,
           divisionCodes: data.divisionCodes || DEFAULT_DIVISION_CODES,
           openAt: data.openAt || DEFAULT_OPEN_AT,
+          guideTitle: data.guideTitle || '',
+          guideContent: data.guideContent || '',
           updatedAt: data.updatedAt || new Date().toISOString(),
         };
       } else {
@@ -98,6 +102,8 @@ export const firebaseService = {
           capacities: DEFAULT_CAPACITIES,
           divisionCodes: DEFAULT_DIVISION_CODES,
           openAt: DEFAULT_OPEN_AT,
+          guideTitle: '',
+          guideContent: '',
           updatedAt: new Date().toISOString(),
         };
         await setDoc(settingsRef, initialSettings);
@@ -120,6 +126,8 @@ export const firebaseService = {
       capacities: DEFAULT_CAPACITIES,
       divisionCodes: DEFAULT_DIVISION_CODES,
       openAt: DEFAULT_OPEN_AT,
+      guideTitle: '',
+      guideContent: '',
       updatedAt: new Date().toISOString(),
     };
 
@@ -132,6 +140,8 @@ export const firebaseService = {
         divisionCodes: currentSettings.divisionCodes,
         depositAccount: currentSettings.depositAccount,
         openAt: currentSettings.openAt,
+        guideTitle: currentSettings.guideTitle || '',
+        guideContent: currentSettings.guideContent || '',
         serverTime: new Date().toISOString(),
         updatedAt: currentSettings.updatedAt,
       });
@@ -179,6 +189,8 @@ export const firebaseService = {
             capacities: data.capacities || DEFAULT_CAPACITIES,
             divisionCodes: data.divisionCodes || DEFAULT_DIVISION_CODES,
             openAt: data.openAt || DEFAULT_OPEN_AT,
+            guideTitle: data.guideTitle || '',
+            guideContent: data.guideContent || '',
             updatedAt: data.updatedAt || new Date().toISOString(),
           };
         } else {
@@ -225,6 +237,8 @@ export const firebaseService = {
         divisionCodes: settings.divisionCodes,
         depositAccount: settings.depositAccount,
         openAt: settings.openAt,
+        guideTitle: settings.guideTitle || '',
+        guideContent: settings.guideContent || '',
         serverTime: new Date().toISOString(),
         updatedAt: settings.updatedAt,
       };
@@ -701,6 +715,39 @@ export const firebaseService = {
       return {
         result: 'success',
         openAt,
+      };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, SETTINGS_DOC_PATH);
+      throw err;
+    }
+  },
+
+  /**
+   * 대회 운영안내(공지사항) 제목 및 본문을 Firestore settings/tournament 문서에 저장함
+   */
+  async updateGuideContent(
+    guideTitle: string,
+    guideContent: string
+  ): Promise<{
+    result: 'success';
+    guideTitle: string;
+    guideContent: string;
+  }> {
+    try {
+      await setDoc(
+        doc(db, 'settings', 'tournament'),
+        {
+          guideTitle,
+          guideContent,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+
+      return {
+        result: 'success',
+        guideTitle,
+        guideContent,
       };
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, SETTINGS_DOC_PATH);

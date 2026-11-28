@@ -14,6 +14,8 @@ export interface TournamentDataResponse {
   divisionCodes: DivisionCodes;
   depositAccount: string;
   openAt?: string;
+  guideTitle?: string;
+  guideContent?: string;
   serverTime?: string;
   updatedAt: string;
   message?: string;
@@ -130,6 +132,23 @@ export const apiService = {
     return {
       result: 'success',
       openAt: res.openAt,
+    };
+  },
+
+  async updateGuideContent(
+    guideTitle: string,
+    guideContent: string
+  ): Promise<{
+    result: 'success' | 'error';
+    guideTitle: string;
+    guideContent: string;
+    message?: string;
+  }> {
+    const res = await firebaseService.updateGuideContent(guideTitle, guideContent);
+    return {
+      result: 'success',
+      guideTitle: res.guideTitle,
+      guideContent: res.guideContent,
     };
   },
 

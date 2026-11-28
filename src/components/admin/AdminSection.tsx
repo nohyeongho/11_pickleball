@@ -10,6 +10,7 @@ import { BankAccountManager } from './BankAccountManager';
 import { OpenTimeManager } from './OpenTimeManager';
 import { DivisionManager } from './DivisionManager';
 import { CapacityManager } from './CapacityManager';
+import { GuideManager } from './GuideManager';
 import { AdminTable } from './AdminTable';
 import { ServerStatusModal } from './ServerStatusModal';
 import {
@@ -26,12 +27,16 @@ interface AdminSectionProps {
   capacities: DivisionCapacities;
   depositAccount: string;
   openAt?: string;
+  guideTitle?: string;
+  guideContent?: string;
   serverStatus: ServerSyncStatus;
   lastUpdated?: string;
   onRefreshData: () => void;
   onExportCSV: () => void;
   onSaveDepositAccount: (account: string) => void;
   onSaveOpenAt: (openAt: string) => void;
+  onSaveGuide: (title: string, content: string) => void;
+  onOpenGuide: () => void;
   onAddDivision: (name: string) => void;
   onEditDivision: (oldName: string, newName: string) => void;
   onDeleteDivision: (name: string) => void;
@@ -48,12 +53,16 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
   capacities,
   depositAccount,
   openAt,
+  guideTitle,
+  guideContent,
   serverStatus,
   lastUpdated,
   onRefreshData,
   onExportCSV,
   onSaveDepositAccount,
   onSaveOpenAt,
+  onSaveGuide,
+  onOpenGuide,
   onAddDivision,
   onEditDivision,
   onDeleteDivision,
@@ -181,6 +190,13 @@ export const AdminSection: React.FC<AdminSectionProps> = ({
             divisions={divisions}
             capacities={capacities}
             onUpdateCapacity={onUpdateCapacity}
+          />
+
+          <GuideManager
+            initialTitle={guideTitle || ''}
+            initialContent={guideContent || ''}
+            onSave={onSaveGuide}
+            onPreview={onOpenGuide}
           />
 
           <div className="pt-2">

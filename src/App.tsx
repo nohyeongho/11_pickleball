@@ -46,6 +46,8 @@ export default function App() {
     storageService.getDepositAccount()
   );
   const [openAt, setOpenAt] = useState<string>(() => storageService.getOpenAt());
+  const [guideTitle, setGuideTitle] = useState<string>('');
+  const [guideContent, setGuideContent] = useState<string>('');
   const [serverStatus, setServerStatus] = useState<ServerSyncStatus>('syncing');
   const [lastUpdated, setLastUpdated] = useState<string>('');
 
@@ -136,6 +138,8 @@ export default function App() {
           setOpenAt(data.openAt);
           storageService.setOpenAt(data.openAt);
         }
+        if (data.guideTitle !== undefined) setGuideTitle(data.guideTitle);
+        if (data.guideContent !== undefined) setGuideContent(data.guideContent);
         setLastUpdated(data.updatedAt);
 
         // Cache to localStorage
@@ -181,6 +185,8 @@ export default function App() {
           setOpenAt(data.openAt);
           storageService.setOpenAt(data.openAt);
         }
+        if (data.guideTitle !== undefined) setGuideTitle(data.guideTitle);
+        if (data.guideContent !== undefined) setGuideContent(data.guideContent);
         setLastUpdated(data.updatedAt || new Date().toISOString());
 
         storageService.setApplications(data.applications);
@@ -524,6 +530,26 @@ export default function App() {
     }
   };
 
+  const handleSaveGuide = async (newTitle: string, newContent: string) => {
+    try {
+      setServerStatus('syncing');
+      const res = await apiService.updateGuideContent(newTitle, newContent);
+      if (res.result === 'success') {
+        setGuideTitle(res.guideTitle);
+        setGuideContent(res.guideContent);
+        setServerStatus('connected');
+        const msg = res.guideContent
+          ? '대회 운영안내(공지사항)가 저장되어 모든 참가자 화면에 즉시 반영되었습니다.'
+          : '공지사항이 기본 공식 요강으로 복원되었습니다.';
+        showModal('공지사항 저장 완료', msg, 'success');
+      }
+    } catch (err: unknown) {
+      setServerStatus('error');
+      const msg = err instanceof Error ? err.message : '공지사항 저장 실패';
+      showModal('오류', msg, 'error');
+    }
+  };
+
   const handleResetDatabase = async (confirmText: string) => {
     try {
       setServerStatus('syncing');
@@ -595,12 +621,16 @@ export default function App() {
             capacities={capacities}
             depositAccount={depositAccount}
             openAt={openAt}
+            guideTitle={guideTitle}
+            guideContent={guideContent}
             serverStatus={serverStatus}
             lastUpdated={lastUpdated}
             onRefreshData={() => fetchServerData(false)}
             onExportCSV={handleExportCSV}
             onSaveDepositAccount={handleSaveDepositAccount}
             onSaveOpenAt={handleSaveOpenAt}
+            onSaveGuide={handleSaveGuide}
+            onOpenGuide={() => setIsGuideModalOpen(true)}
             onAddDivision={handleAddDivision}
             onEditDivision={handleEditDivision}
             onDeleteDivision={handleDeleteDivision}
@@ -619,6 +649,16 @@ export default function App() {
         isOpen={isGuideModalOpen}
         onClose={() => setIsGuideModalOpen(false)}
         onHideToday={handleHideGuideToday}
+        guideTitle={guideTitle}
+        guideContent={guideContent}
+        canEdit={adminUnlocked}
+        onEditClick={() => {
+          setIsGuideModalOpen(false);
+          setCurrentTab('admin');
+          setTimeout(() => {
+            document.getElementById('guide-editor-section')?.scrollIntoView({ behavior: 'smooth' });
+          }, 100);
+        }}
       />
 
       <Modal state={modalState} onClose={() => setModalState((prev) => ({ ...prev, isOpen: false }))} />

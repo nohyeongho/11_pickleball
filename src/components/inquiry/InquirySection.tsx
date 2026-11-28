@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { TournamentApplication } from '../../types/tournament';
 import { ApplicationCard } from './ApplicationCard';
-import { Search, HelpCircle, FileText } from 'lucide-react';
+import { Search, HelpCircle, FileText, Lock } from 'lucide-react';
 
 interface InquirySectionProps {
   applications: TournamentApplication[];
@@ -13,29 +13,39 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
   onRequestCancel,
 }) => {
   const [keyword, setKeyword] = useState('');
+  const [password, setPassword] = useState('');
+  const [inputError, setInputError] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
   const [searchResults, setSearchResults] = useState<TournamentApplication[]>([]);
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const q = keyword.trim().toLowerCase();
-    setHasSearched(true);
 
-    if (!q) {
+    // 타인의 신청 내역이 이름/번호 검색만으로 노출되는 것을 막기 위해 검색어와 비밀번호를 모두 필수로 요구함
+    if (!q || !password) {
+      setInputError('검색어(접수번호·성함·연락처)와 신청 비밀번호를 모두 입력해 주세요.');
+      setHasSearched(false);
       setSearchResults([]);
       return;
     }
 
-    const matches = applications.filter(
-      (a) =>
+    setInputError('');
+    setHasSearched(true);
+
+    const matches = applications.filter((a) => {
+      const matchesKeyword =
         a.regNumber.toLowerCase().includes(q) ||
         a.player1Name.toLowerCase().includes(q) ||
         a.player2Name.toLowerCase().includes(q) ||
         a.player1Phone.includes(q) ||
         a.player2Phone.includes(q) ||
         a.depositorName.toLowerCase().includes(q) ||
-        a.clubName.toLowerCase().includes(q)
-    );
+        a.clubName.toLowerCase().includes(q);
+
+      const matchesPassword = (a.confirmPassword || '') === password;
+      return matchesKeyword && matchesPassword;
+    });
 
     setSearchResults(matches);
   };
@@ -53,54 +63,79 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                 참가신청 조회 및 취소
               </h2>
               <p className="text-xs text-slate-500 font-medium mt-0.5">
-                발급받은 접수번호(예: 2027-A-001) 또는 선수 성함, 연락처로 내역을 검색할 수 있습니다.
+                접수번호 또는 선수 성함·연락처와 신청 시 입력한 비밀번호를 함께 입력해 조회할 수 있습니다.
               </p>
             </div>
           </div>
         </div>
 
-        <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-3 mb-6">
-          <div className="relative flex-1">
-            <input
-              type="text"
-              id="searchKeyword"
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="접수번호(예: 2027-A-001) 또는 선수 이름, 휴대폰번호 검색"
-              className="input-field !pl-10"
-              style={{ paddingLeft: '2.625rem' }}
-            />
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <form onSubmit={handleSearch} className="space-y-2.5 mb-6">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <input
+                type="text"
+                id="searchKeyword"
+                value={keyword}
+                onChange={(e) => {
+                  setKeyword(e.target.value);
+                  if (inputError) setInputError('');
+                }}
+                placeholder="접수번호(예: 2027-A-001) 또는 선수 이름, 휴대폰번호 검색"
+                className="input-field !pl-10"
+                style={{ paddingLeft: '2.625rem' }}
+              />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+            <div className="relative sm:w-52">
+              <input
+                type="password"
+                id="searchPassword"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (inputError) setInputError('');
+                }}
+                placeholder="신청 비밀번호"
+                className="input-field !pl-10"
+                style={{ paddingLeft: '2.625rem' }}
+              />
+              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+            <button
+              type="submit"
+              className="px-7 py-3 btn-primary-athletic font-bold rounded-xl text-sm shadow-sm hover:opacity-95 shrink-0 whitespace-nowrap"
+            >
+              검색하기
+            </button>
           </div>
-          <button
-            type="submit"
-            className="px-7 py-3 btn-primary-athletic font-bold rounded-xl text-sm shadow-sm hover:opacity-95 shrink-0"
-          >
-            검색하기
-          </button>
+          {inputError && (
+            <p className="text-xs font-semibold text-rose-600 px-1">
+              {inputError}
+            </p>
+          )}
         </form>
 
         <div id="searchResultContainer" className="space-y-4">
           {!hasSearched ? (
             <div
-              className="text-center py-14 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 flex flex-col items-center justify-center gap-2 text-slate-500"
+              className="text-center py-14 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 flex flex-col items-center justify-center gap-2 text-slate-500 px-4"
             >
               <HelpCircle className="w-8 h-8 text-slate-300" />
-              <p className="text-sm font-bold text-slate-700">검색어(접수번호 또는 선수 성함)를 입력하세요.</p>
+              <p className="text-sm font-bold text-slate-700">검색어(접수번호 또는 선수 성함)와 신청 비밀번호를 입력하세요.</p>
               <p className="text-xs text-slate-400">
-                조회된 카드 하단에서 신청 시 등록한 비밀번호를 통해 안전하게 실명 확인 및 취소가 가능합니다.
+                신청 시 등록한 비밀번호가 일치하는 내역만 안전하게 조회됩니다.
               </p>
             </div>
           ) : searchResults.length === 0 ? (
             <div
-              className="text-center py-14 rounded-2xl border border-rose-200 bg-rose-50/60 flex flex-col items-center justify-center gap-2"
+              className="text-center py-14 rounded-2xl border border-rose-200 bg-rose-50/60 flex flex-col items-center justify-center gap-2 px-4"
             >
               <FileText className="w-8 h-8 text-rose-500" />
               <p className="text-sm font-bold text-rose-800">
-                일치하는 참가신청 내역이 없습니다.
+                일치하는 참가신청 내역이 없거나 비밀번호가 올바르지 않습니다.
               </p>
               <p className="text-xs text-rose-600/80">
-                접수번호 철자나 선수 성함이 정확한지 확인 후 다시 검색해 주세요.
+                접수번호·선수 성함과 신청 시 등록한 비밀번호가 정확한지 확인 후 다시 검색해 주세요.
               </p>
             </div>
           ) : (

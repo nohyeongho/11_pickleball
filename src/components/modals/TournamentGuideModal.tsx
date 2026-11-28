@@ -11,12 +11,104 @@ import {
   X,
   CheckSquare,
   ExternalLink,
+  Pencil,
 } from 'lucide-react';
 
 interface TournamentGuideModalProps {
   isOpen: boolean;
   onClose: () => void;
   onHideToday: () => void;
+  guideTitle?: string;
+  guideContent?: string;
+  canEdit?: boolean;
+  onEditClick?: () => void;
+}
+
+/**
+ * URL 문자열이 포함된 줄을 클릭 가능한 안전한 외부 링크로 변환함
+ */
+function renderLineWithLinks(text: string): React.ReactNode {
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  const parts = text.split(urlRegex);
+  return parts.map((part, idx) => {
+    if (part.match(urlRegex)) {
+      return (
+        <a
+          key={idx}
+          href={part}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-rose-700 hover:text-rose-800 font-bold underline break-all"
+        >
+          {part}
+        </a>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+/**
+ * 관리자가 편집기로 수정한 공지사항 텍스트를 기존 카드형 스타일과 어우러지도록 파싱해 렌더링함
+ */
+function renderCustomGuideContent(content: string): React.ReactNode {
+  const lines = content.split(/\r?\n/);
+  const sections: { heading: string | null; lines: string[] }[] = [];
+  let current: { heading: string | null; lines: string[] } = { heading: null, lines: [] };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (/^\d+\.\s+/.test(trimmed)) {
+      if (current.heading !== null || current.lines.length > 0) {
+        sections.push(current);
+      }
+      current = { heading: trimmed, lines: [] };
+    } else if (trimmed.length > 0) {
+      current.lines.push(trimmed);
+    }
+  }
+  if (current.heading !== null || current.lines.length > 0) {
+    sections.push(current);
+  }
+
+  return sections.map((sec, idx) => (
+    <section
+      key={idx}
+      className={`rounded-xl border border-slate-200/90 p-4 space-y-2 ${
+        idx % 2 === 0 ? 'bg-slate-50/60' : 'bg-white'
+      }`}
+    >
+      {sec.heading && (
+        <h3 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2 border-b border-slate-200/80 pb-2">
+          <Trophy className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{sec.heading}</span>
+        </h3>
+      )}
+      <div className="space-y-1.5 sm:pl-1 text-xs sm:text-sm text-slate-700">
+        {sec.lines.map((line, lineIdx) => {
+          if (line.startsWith('◈')) {
+            return (
+              <p key={lineIdx} className="font-bold text-slate-900 pt-1">
+                {renderLineWithLinks(line)}
+              </p>
+            );
+          }
+          if (line.startsWith('※')) {
+            return (
+              <p key={lineIdx} className="text-xs text-rose-700 font-medium pl-2 sm:pl-3">
+                {renderLineWithLinks(line)}
+              </p>
+            );
+          }
+          return (
+            <p key={lineIdx} className="pl-2 sm:pl-4">
+              {renderLineWithLinks(line)}
+            </p>
+          );
+        })}
+      </div>
+    </section>
+  ));
 }
 
 /**
@@ -29,9 +121,19 @@ export const TournamentGuideModal: React.FC<TournamentGuideModalProps> = ({
   isOpen,
   onClose,
   onHideToday,
+  guideTitle,
+  guideContent,
+  canEdit,
+  onEditClick,
 }) => {
   // 모달이 닫혀 있을 때 불필요한 DOM 마운트를 막아 모바일 렌더링 성능을 유지함
   if (!isOpen) return null;
+
+  const hasCustomContent = Boolean(guideContent && guideContent.trim().length > 0);
+  const displayTitle =
+    guideTitle && guideTitle.trim().length > 0
+      ? guideTitle.trim()
+      : '2027년 부산광역시 피클볼협회장기 전국 피클볼대회';
 
   return (
     <div
@@ -59,23 +161,40 @@ export const TournamentGuideModal: React.FC<TournamentGuideModalProps> = ({
                 id="tournament-guide-title"
                 className="text-sm sm:text-lg font-black text-slate-900 leading-snug break-keep"
               >
-                2027년 부산광역시 피클볼협회장기 전국 피클볼대회
+                {displayTitle}
               </h2>
             </div>
           </div>
-          {/* 모바일 손가락 오터치를 방지하기 위해 최소 44x44px 터치 영역을 확보함 */}
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 active:bg-slate-200 transition-colors shrink-0"
-            aria-label="닫기"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {canEdit && onEditClick && (
+              <button
+                type="button"
+                onClick={onEditClick}
+                className="min-h-[44px] px-2.5 sm:px-3 rounded-xl text-xs font-bold text-rose-600 bg-pink-50 hover:bg-pink-100 border border-pink-200 flex items-center gap-1 transition-colors"
+                title="공지사항 편집"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">편집</span>
+              </button>
+            )}
+            {/* 모바일 손가락 오터치를 방지하기 위해 최소 44x44px 터치 영역을 확보함 */}
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 active:bg-slate-200 transition-colors shrink-0"
+              aria-label="닫기"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        {/* 모달 본문: 모바일 스크롤 시 배경 화면이 함께 밀리지 않도록 overscroll-contain 적용 */}
+        {/* 모달 본문: 관리자가 수정한 공지가 있으면 커스텀 렌더링, 없으면 기본 공식 요강 표시 */}
         <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed break-keep">
+          {hasCustomContent ? (
+            renderCustomGuideContent(guideContent!)
+          ) : (
+            <>
           {/* 1. 대회 개요 */}
           <section className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-4 space-y-2">
             <h3 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2 border-b border-slate-200/80 pb-2">
@@ -430,6 +549,8 @@ export const TournamentGuideModal: React.FC<TournamentGuideModalProps> = ({
               </div>
             </div>
           </section>
+            </>
+          )}
         </div>
 
         {/* 모달 하단 버튼: 모바일 홈 바(Safe Area) 침범 방지 및 최소 44px 터치 타겟 적용 */}
