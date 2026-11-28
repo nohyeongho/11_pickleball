@@ -41,6 +41,38 @@ export interface TournamentSettingsDoc {
 const SETTINGS_DOC_PATH = 'settings/tournament';
 const APPLICATIONS_COLL_PATH = 'applications';
 
+// 사용자 기기 시계 조작을 막기 위해 서버 응답 헤더의 표준시와 로컬 시계 간의 오차(ms)를 캐싱함
+let serverTimeOffsetMs = 0;
+
+/**
+ * 현재 호스팅 서버의 HTTP Date 헤더를 조회해 기기 시계와의 오차(ms)를 동기화함
+ * - 네트워크 오류나 헤더 누락 시 기존 오차(기본 0)를 유지해 서비스 중단을 방지함
+ */
+export async function syncServerTimeOffset(): Promise<number> {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const res = await fetch(`${window.location.origin}/?t=${Date.now()}`, {
+      method: 'HEAD',
+      cache: 'no-store',
+    });
+    const dateHeader = res.headers.get('date');
+    if (dateHeader) {
+      const serverMs = new Date(dateHeader).getTime();
+      if (!isNaN(serverMs)) {
+        serverTimeOffsetMs = serverMs - Date.now();
+      }
+    }
+  } catch {
+    // 오프라인 등 조회 실패 시 기존 오프셋 유지
+  }
+  return serverTimeOffsetMs;
+}
+
+/** 서버 표준시와 동기화된 현재 시각(ms) 반환 */
+export function getTrustedNow(): number {
+  return Date.now() + serverTimeOffsetMs;
+}
+
 export const firebaseService = {
   /**
    * Initializes default tournament settings in Firestore if not already present
@@ -231,8 +263,9 @@ export const firebaseService = {
     const { applications, capacities, divisionCodes, depositAccount, openAt } = currentData;
 
     if (openAt) {
+      await syncServerTimeOffset();
       const openTime = new Date(openAt).getTime();
-      if (!isNaN(openTime) && Date.now() < openTime) {
+      if (!isNaN(openTime) && getTrustedNow() < openTime) {
         const openTimeStr = new Date(openAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
         throw new Error(`대회 참가신청 접수 오픈 전입니다. (오픈 일시: ${openTimeStr})`);
       }
@@ -318,7 +351,7 @@ export const firebaseService = {
     }, 0);
     const seqNum = Math.max(allDivApps.length, maxSeq) + 1;
     const regNumber = `2027-${divCode}-${String(seqNum).padStart(3, '0')}`;
-    const createdAt = new Date().toLocaleString('ko-KR', {
+    const createdAt = new Date(getTrustedNow()).toLocaleString('ko-KR', {
       year: 'numeric',
       month: 'numeric',
       day: 'numeric',

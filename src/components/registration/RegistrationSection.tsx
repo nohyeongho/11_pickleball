@@ -7,6 +7,7 @@ import {
 import { EventTypeSelector } from './EventTypeSelector';
 import { DivisionSelector } from './DivisionSelector';
 import { formatPhoneNumber } from '../../utils/formatters';
+import { getTrustedNow, syncServerTimeOffset } from '../../services/firebaseService';
 import {
   UserCheck,
   Building2,
@@ -102,7 +103,8 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
         })
       );
 
-      const now = Date.now();
+      // 기기 시계 조작을 방지하기 위해 서버 표준시 오프셋이 반영된 현재 시각을 사용함
+      const now = getTrustedNow();
       const diff = target - now;
 
       if (diff <= 0) {
@@ -125,6 +127,8 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
     };
 
     checkOpenStatus();
+    // 초기 렌더링 직후 서버 표준시를 비동기로 동기화해 카운트다운 오차를 보정함
+    syncServerTimeOffset().then(() => checkOpenStatus());
     const interval = setInterval(checkOpenStatus, 1000);
     return () => clearInterval(interval);
   }, [openAt]);
