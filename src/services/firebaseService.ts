@@ -276,8 +276,14 @@ export const firebaseService = {
       }
     }
 
+    // 부수 + 종목(남복/여복/혼복) 조합별로 정원과 대기자를 별도로 계산해야 다른 종목이 합산 마감되지 않음
     const capacity = capacities[division] || 16;
-    const divApps = applications.filter((a) => a.division === division && a.status !== '취소됨');
+    const divApps = applications.filter(
+      (a) =>
+        a.division === division &&
+        (a.eventType || '혼합복식') === eventType &&
+        a.status !== '취소됨'
+    );
     const normalApps = divApps.filter((a) => a.status.startsWith('정상'));
     const waitApps = divApps.filter((a) => a.status.includes('대기자'));
 
@@ -285,14 +291,14 @@ export const firebaseService = {
     if (normalApps.length >= capacity) {
       if (waitApps.length >= MAX_WAITLIST) {
         throw new Error(
-          `해당 종목(${division})은 정원(${capacity}팀) 및 대기(${MAX_WAITLIST}팀)가 모두 마감되었습니다.`
+          `해당 종목(${division} ${eventType})은 정원(${capacity}팀) 및 대기(${MAX_WAITLIST}팀)가 모두 마감되었습니다.`
         );
       }
       status = `대기자 (${waitApps.length + 1}순번)`;
     }
 
-    // Generate unique ID and registration number
-    const newId = Date.now().toString();
+    // 동시 신청 시에도 문서 ID가 겹쳐 기존 데이터를 덮어쓰지 않도록 난수 접미사를 포함함
+    const newId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     let divCode = divisionCodes[division];
     if (!divCode) {
       divCode = getNextDivisionCode(divisionCodes);
@@ -303,8 +309,14 @@ export const firebaseService = {
       });
     }
 
+    // 기존 접수번호 중 가장 큰 순번 다음 번호를 채번하여 취소 건이나 동시성으로 인한 번호 중복을 방지함
     const allDivApps = applications.filter((a) => a.division === division);
-    const seqNum = allDivApps.length + 1;
+    const maxSeq = allDivApps.reduce((max, a) => {
+      const parts = a.regNumber?.split('-');
+      const seq = parts && parts.length > 0 ? parseInt(parts[parts.length - 1], 10) : 0;
+      return !isNaN(seq) && seq > max ? seq : max;
+    }, 0);
+    const seqNum = Math.max(allDivApps.length, maxSeq) + 1;
     const regNumber = `2027-${divCode}-${String(seqNum).padStart(3, '0')}`;
     const createdAt = new Date().toLocaleString('ko-KR', {
       year: 'numeric',
@@ -380,7 +392,15 @@ export const firebaseService = {
     }
 
     const wasNormal = app.status.startsWith('정상');
+    const wasWaitlist = app.status.includes('대기자');
     const division = app.division;
+    const targetEventType = app.eventType || '혼합복식';
+
+    // 대기자 순번('대기자 (1순번)')을 기준으로 정렬해야 실제 대기 순서대로 승격됨
+    const getWaitOrder = (statusStr: string) => {
+      const m = statusStr.match(/(\d+)\s*순번/);
+      return m ? parseInt(m[1], 10) : 999;
+    };
 
     // Use Batch write to guarantee atomic waitlist promotion
     const batch = writeBatch(db);
@@ -389,23 +409,51 @@ export const firebaseService = {
 
     let message = '신청이 정상적으로 취소되었습니다.';
 
-    // If a normal team cancelled, promote the first waitlisted team
-    if (wasNormal) {
-      const waitlist = currentData.applications
-        .filter((a) => a.division === division && a.status.includes('대기자'))
-        .sort((a, b) => a.regNumber.localeCompare(b.regNumber));
+    // 동일 부수 + 동일 종목의 대기자만 필터링하여 타 종목 대기자가 잘못 승격되는 것을 방지함
+    const waitlist = currentData.applications
+      .filter(
+        (a) =>
+          a.id !== id &&
+          a.division === division &&
+          (a.eventType || '혼합복식') === targetEventType &&
+          a.status.includes('대기자')
+      )
+      .sort((a, b) => {
+        const orderDiff = getWaitOrder(a.status) - getWaitOrder(b.status);
+        return orderDiff !== 0 ? orderDiff : a.regNumber.localeCompare(b.regNumber);
+      });
 
-      if (waitlist.length > 0) {
-        const firstWait = waitlist[0];
-        firstWait.status = '정상 (입금대기)';
-        batch.update(doc(db, APPLICATIONS_COLL_PATH, firstWait.id), {
-          status: '정상 (입금대기)',
+    // 1) 정상 접수 팀 취소 시: 취소 후 남은 정상 팀 수가 정원 미만일 때만 대기 1순번을 승격함
+    // (정원이 줄어들었거나 동시성으로 정원을 초과했던 상태에서 승격이 중복 발생하는 것을 방지)
+    const capacity = currentData.capacities[division] || 16;
+    const remainingNormalCount = currentData.applications.filter(
+      (a) =>
+        a.id !== id &&
+        a.division === division &&
+        (a.eventType || '혼합복식') === targetEventType &&
+        a.status.startsWith('정상')
+    ).length;
+
+    if (wasNormal && remainingNormalCount < capacity && waitlist.length > 0) {
+      const firstWait = waitlist[0];
+      firstWait.status = '정상 (입금대기)';
+      batch.update(doc(db, APPLICATIONS_COLL_PATH, firstWait.id), {
+        status: '정상 (입금대기)',
+      });
+      message += ` 대기 1순번 [${firstWait.player1Name}/${firstWait.player2Name}] 팀이 정상 접수로 자동 승급되었습니다.`;
+
+      for (let i = 1; i < waitlist.length; i++) {
+        const newStatus = `대기자 (${i}순번)`;
+        waitlist[i].status = newStatus;
+        batch.update(doc(db, APPLICATIONS_COLL_PATH, waitlist[i].id), {
+          status: newStatus,
         });
-        message += ` 대기 1순번 [${firstWait.player1Name}/${firstWait.player2Name}] 팀이 정상 접수로 자동 승급되었습니다.`;
-
-        // Re-index remaining waitlist
-        for (let i = 1; i < waitlist.length; i++) {
-          const newStatus = `대기자 (${i}순번)`;
+      }
+    } else if (wasWaitlist && waitlist.length > 0) {
+      // 2) 대기자 본인이 취소 시: 남은 대기 팀들의 순번을 빈틈없이 다시 부여함
+      for (let i = 0; i < waitlist.length; i++) {
+        const newStatus = `대기자 (${i + 1}순번)`;
+        if (waitlist[i].status !== newStatus) {
           waitlist[i].status = newStatus;
           batch.update(doc(db, APPLICATIONS_COLL_PATH, waitlist[i].id), {
             status: newStatus,
@@ -520,10 +568,59 @@ export const firebaseService = {
     const newCapacities = { ...currentData.capacities, [division]: capacity };
 
     try {
-      await updateDoc(doc(db, 'settings', 'tournament'), {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'settings', 'tournament'), {
         capacities: newCapacities,
         updatedAt: new Date().toISOString(),
       });
+
+      // 정원을 늘렸을 때 각 종목(남복/여복/혼복)별로 빈 정원만큼 기존 대기자를 자동 승격시킴
+      const getWaitOrder = (statusStr: string) => {
+        const m = statusStr.match(/(\d+)\s*순번/);
+        return m ? parseInt(m[1], 10) : 999;
+      };
+
+      const eventTypes = ['남자복식', '여자복식', '혼합복식'] as const;
+      for (const evt of eventTypes) {
+        const activeApps = currentData.applications.filter(
+          (a) =>
+            a.division === division &&
+            (a.eventType || '혼합복식') === evt &&
+            a.status !== '취소됨'
+        );
+        const normalCount = activeApps.filter((a) => a.status.startsWith('정상')).length;
+        let availableSlots = capacity - normalCount;
+
+        if (availableSlots > 0) {
+          const waitList = activeApps
+            .filter((a) => a.status.includes('대기자'))
+            .sort((a, b) => {
+              const orderDiff = getWaitOrder(a.status) - getWaitOrder(b.status);
+              return orderDiff !== 0 ? orderDiff : a.regNumber.localeCompare(b.regNumber);
+            });
+
+          while (availableSlots > 0 && waitList.length > 0) {
+            const promoted = waitList.shift();
+            if (promoted) {
+              batch.update(doc(db, APPLICATIONS_COLL_PATH, promoted.id), {
+                status: '정상 (입금대기)',
+              });
+              availableSlots--;
+            }
+          }
+
+          waitList.forEach((w, idx) => {
+            const nextStatus = `대기자 (${idx + 1}순번)`;
+            if (w.status !== nextStatus) {
+              batch.update(doc(db, APPLICATIONS_COLL_PATH, w.id), {
+                status: nextStatus,
+              });
+            }
+          });
+        }
+      }
+
+      await batch.commit();
 
       return {
         result: 'success',

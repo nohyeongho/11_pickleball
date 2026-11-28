@@ -39,7 +39,7 @@ interface RegistrationSectionProps {
     player2Phone: string;
     depositorName: string;
     confirmPassword: string;
-  }) => void;
+  }) => Promise<void> | void;
 }
 
 export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
@@ -61,6 +61,7 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
   const [depositorName, setDepositorName] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
   const [copied, setCopied] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [isBeforeOpen, setIsBeforeOpen] = useState(false);
   const [countdownText, setCountdownText] = useState('');
@@ -128,8 +129,11 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
     return () => clearInterval(interval);
   }, [openAt]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // 통신 중 버튼 연타로 인한 중복 접수 요청을 차단함
+    if (isSubmitting) return;
 
     if (isBeforeOpen) {
       alert(`아직 참가신청 접수 오픈 전입니다. (${openDateFormatted} 오픈 예정)`);
@@ -141,17 +145,22 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
       return;
     }
 
-    onSubmit({
-      eventType,
-      division: selectedDivision,
-      clubName,
-      player1Name,
-      player1Phone,
-      player2Name,
-      player2Phone,
-      depositorName,
-      confirmPassword,
-    });
+    try {
+      setIsSubmitting(true);
+      await onSubmit({
+        eventType,
+        division: selectedDivision,
+        clubName,
+        player1Name,
+        player1Phone,
+        player2Name,
+        player2Phone,
+        depositorName,
+        confirmPassword,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCopyAccount = () => {
@@ -245,6 +254,7 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
             capacities={capacities}
             applications={applications}
             selectedDivision={selectedDivision}
+            selectedEventType={eventType}
             onSelectDivision={setSelectedDivision}
           />
 
@@ -417,9 +427,9 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
 
           <button
             type="submit"
-            disabled={isBeforeOpen}
+            disabled={isBeforeOpen || isSubmitting}
             className={`w-full py-4 rounded-xl text-sm sm:text-base font-black shadow-md flex items-center justify-center gap-2 transition-all whitespace-nowrap ${
-              isBeforeOpen
+              isBeforeOpen || isSubmitting
                 ? 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-300 shadow-none'
                 : 'btn-primary-athletic'
             }`}
@@ -428,6 +438,11 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
               <>
                 <Clock className="w-5 h-5 text-slate-400 animate-pulse" />
                 <span>대회 접수 오픈 대기 중 ({countdownText})</span>
+              </>
+            ) : isSubmitting ? (
+              <>
+                <Clock className="w-5 h-5 text-slate-400 animate-spin" />
+                <span>접수 처리 중...</span>
               </>
             ) : (
               <>
